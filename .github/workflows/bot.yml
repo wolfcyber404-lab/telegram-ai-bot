@@ -1,0 +1,68 @@
+# Menjalankan bot Telegram 24/7 di GitHub Actions (gratis, tanpa kartu kredit).
+#
+# Kenapa pakai jadwal: satu job GitHub Actions maksimal 6 jam.
+# Jadi bot berhenti sendiri setelah ~5 jam 25 menit (RUN_SECONDS), dan
+# jadwal tiap 5 jam menjalankannya lagi. Karena durasi > interval jadwal,
+# selalu ada job berikutnya yang menunggu (pending) -> jaringan tidak putus.
+#
+# Syarat: repo harus PUBLIC agar menit Actions gratis tanpa batas.
+
+name: Telegram AI Bot (24/7)
+
+on:
+  schedule:
+    - cron: '10 */5 * * *' # tiap 5 jam (UTC)
+  workflow_dispatch: # tombol "Run workflow" untuk jalankan manual
+
+# Satu bot saja yang boleh jalan. Kalau sudah ada yang berjalan, yang baru
+# menunggu (pending) sampai yang lama selesai -> tidak pernah dobel.
+concurrency:
+  group: telegram-bot
+  cancel-in-progress: false
+
+permissions:
+  contents: write # untuk heartbeat commit
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340 # batas keras 5j40m (di atas RUN_SECONDS)
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # GitHub menonaktifkan scheduled workflow setelah 60 hari tanpa
+      # aktivitas repo. Commit heartbeat tiap ~30 hari menjaganya tetap hidup.
+      - name: Heartbeat (jaga workflow tetap aktif)
+        run: |
+          LAST=$(git log -1 --format=%ct 2>/dev/null || echo 0)
+          NOW=$(date +%s)
+          if [ $(( NOW - LAST )) -gt 2592000 ]; then
+            date -u +%Y-%m-%dT%H:%M:%SZ > .heartbeat
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .heartbeat
+            git commit -m "chore: heartbeat agar scheduled workflow tetap aktif"
+            git push
+          fi
+
+      - name: Jalankan bot
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: https://api.groq.com/openai/v1
+          LLM_MODEL: qwen/qwen3.8-27b
+          RUN_SECONDS: '19500' # 5 jam 25 menit
+        run: python bot.py

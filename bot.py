@@ -248,6 +248,24 @@ def main() -> None:
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     app.add_error_handler(on_error)
 
+    # Untuk GitHub Actions: job punya batas waktu (6 jam). Berhenti dengan
+    # rapi sebelum batas, lalu jadwal workflow menjalankannya lagi ->
+    # jadi bot tetap jalan 24/7 tanpa putus.
+    run_seconds = int(os.getenv("RUN_SECONDS", "0"))
+    if run_seconds > 0:
+        def _stop() -> None:
+            log.info(
+                "RUN_SECONDS tercapai (%ss) — berhenti, akan dilanjutkan "
+                "oleh jadwal workflow berikutnya.",
+                run_seconds,
+            )
+            os._exit(0)
+
+        timer = threading.Timer(run_seconds, _stop)
+        timer.daemon = True
+        timer.start()
+        log.info("Auto-stop aktif setelah %s detik.", run_seconds)
+
     log.info("Bot berjalan. model=%s base=%s", LLM_MODEL, LLM_BASE_URL)
     app.run_polling(allowed_updates=Update.ALL_TYPES)
 
