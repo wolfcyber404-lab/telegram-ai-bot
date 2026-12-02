@@ -12,8 +12,8 @@ services:
       - key: LLM_API_KEY
         sync: false
       - key: LLM_BASE_URL
-        value: https://api.openai.com/v1
+        value: https://api.groq.com/openai/v1
       - key: LLM_MODEL
-        value: gpt-4o-mini
+        value: qwen/qwen3.8-27b
       - key: SYSTEM_PROMPT
         sync: false

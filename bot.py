@@ -27,9 +27,9 @@ from telegram.ext import (
 # --------------------------------------------------------------------------- #
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 
-LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1").rstrip("/")
 LLM_API_KEY = os.getenv("LLM_API_KEY", "").strip()
-LLM_MODEL = os.getenv("LLM_MODEL", "gpt-4o-mini").strip()
+LLM_MODEL = os.getenv("LLM_MODEL", "qwen/qwen3.8-27b").strip()
 
 SYSTEM_PROMPT = os.getenv(
     "SYSTEM_PROMPT",
@@ -113,9 +113,18 @@ async def ask_llm(messages: list[dict]) -> str:
         data = resp.json()
 
     try:
-        return data["choices"][0]["message"]["content"].strip()
+        content = (data["choices"][0]["message"].get("content") or "").strip()
     except (KeyError, IndexError, AttributeError) as exc:
         raise RuntimeError(f"Format respons API tidak dikenal: {data}") from exc
+
+    if not content:
+        # Model reasoning (mis. gpt-oss) bisa menghabiskan token untuk
+        # "reasoning" sehingga content kosong.
+        raise RuntimeError(
+            "Model mengembalikan jawaban kosong. Naikkan MAX_TOKENS, atau "
+            "pilih model non-reasoning (mis. qwen/qwen3.8-27b)."
+        )
+    return content
 
 
 def trim_history(msgs: list[dict]) -> None:
@@ -130,6 +139,16 @@ def trim_history(msgs: list[dict]) -> None:
 # --------------------------------------------------------------------------- #
 # Handler perintah
 # --------------------------------------------------------------------------- #
+async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    log.info(
+        "PESAN MASUK chat=%s user=%s: /start",
+        update.effective_chat.id,
+        getattr(update.effective_user, "username", None)
+        or getattr(update.effective_user, "first_name", None),
+    )
+    await cmd_help(update, context)
+
+
 async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
         "🤖 Bot Chat AI\n\n"
@@ -158,6 +177,13 @@ async def cmd_model(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     chat_id = update.effective_chat.id
     user_text = update.message.text
+    log.info(
+        "PESAN MASUK chat=%s user=%s: %r",
+        chat_id,
+        getattr(update.effective_user, "username", None)
+        or getattr(update.effective_user, "first_name", None),
+        user_text[:120],
+    )
 
     msgs = history.setdefault(
         chat_id, [{"role": "system", "content": SYSTEM_PROMPT}]
@@ -187,13 +213,14 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     if answer:
         msgs.append({"role": "assistant", "content": answer})
+        log.info("BALASAN TERKIRIM (%d char): %r", len(answer), answer[:120])
         await update.message.reply_text(answer)
     else:
         await update.message.reply_text("⚠️ Model tidak mengembalikan jawaban.")
 
 
 async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
-    log.error("Error: %s", context.error, exc_info=context.error)
+    log.error("Error saat memproses update %s: %s", update, context.error, exc_info=context.error)
 
 
 # --------------------------------------------------------------------------- #

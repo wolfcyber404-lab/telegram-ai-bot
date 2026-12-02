@@ -1,0 +1,5 @@
+2026-12-02 13:18:44,403 INFO bot: Health check aktif di http://0.0.0.0:8099/health
+2026-12-02 13:18:45,031 INFO bot: Bot berjalan. model=qwen/qwen3.8-27b base=https://api.groq.com/openai/v1
+2026-12-02 13:18:47,129 INFO telegram.ext.Application: Application started
+2026-12-02 13:19:23,293 INFO bot: PESAN MASUK chat=945249881 user=Dodykurniawan09: 'halo, siapa kamu?'
+2026-12-02 13:19:25,381 INFO bot: BALASAN TERKIRIM (137 char): 'Halo! Aku asisten Telegram kamu. Aku di sini untuk membantu menjawab pertanyaan atau tugas-tugas lainnya. Ada yang bisa '
