@@ -22,6 +22,7 @@ concurrency:
 
 permissions:
   contents: write # untuk heartbeat commit
+  actions: write # self-chain: jadwalkan run berikutnya (cron repo mati)
 
 jobs:
   run-bot:
@@ -66,3 +67,13 @@ jobs:
           LLM_MODEL: qwen/qwen3.8-27b
           RUN_SECONDS: '19500' # 5 jam 25 menit
         run: python bot.py
+
+      # Pengganti cron: run event=schedule tidak pernah tercipta di repo ini
+      # (uji cron * * * * * selama 24 menit = 0 run). Tiap run yang selesai
+      # menjadwalkan run berikutnya sendiri -> jaringan 24/7 tetap putus.
+      - name: Jadwalkan run berikutnya (self-chain)
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/schedule_next.py .github/workflows/bot.yml
